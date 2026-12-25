@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"proximaLectio/internal/database/models/untis"
 	"strings"
-	"time"
 
 	"github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
@@ -58,12 +57,7 @@ func (h *Handler) RegisterNotificationHooks() {
 			color = 0xF1C40F
 		}
 
-		embed := discord.NewEmbedBuilder().
-			SetTitle(title).
-			SetDescription(description).
-			SetColor(color).
-			SetTimestamp(time.Now()).
-			Build()
+		embed := timestampedEmbed(title, description, color)
 
 		h.sendNotification(ctx, userID, target, embed)
 	})
@@ -74,25 +68,25 @@ func (h *Handler) sendNotification(ctx context.Context, userID string, target un
 		slog.Error("Cannot send notification: Bot client not initialized")
 		return
 	}
-	b := *h.Bot
+	b := h.Bot
 
 	switch target.Type {
 	case "DM":
-		channel, err := b.Rest().CreateDMChannel(snowflake.MustParse(userID))
+		channel, err := b.Rest.CreateDMChannel(snowflake.MustParse(userID))
 		if err != nil {
 			slog.Error("Failed to create DM channel", "user", userID, "error", err)
 			return
 		}
-		_, _ = b.Rest().CreateMessage(channel.ID(), discord.NewMessageCreateBuilder().SetEmbeds(embed).Build())
+		_, _ = b.Rest.CreateMessage(channel.ID(), messageWithEmbeds(embed))
 
 	case "CHANNEL":
-		_, _ = b.Rest().CreateMessage(
+		_, _ = b.Rest.CreateMessage(
 			snowflake.MustParse(target.Address),
-			discord.NewMessageCreateBuilder().SetContentf("||<@%s>|| <a:alert:1467490337839648818>", userID).SetEmbeds(embed).Build(),
+			channelMessage(fmt.Sprintf("||<@%s>|| <a:alert:1467490337839648818>", userID), embed),
 		)
 
 	case "WEBHOOK":
-		client := rest.NewWebhooks(b.Rest())
+		client := rest.NewWebhooks(b.Rest, discord.AllowedMentions{})
 		parts := strings.Split(target.Address, "/")
 		if len(parts) < 2 {
 			return
@@ -103,7 +97,7 @@ func (h *Handler) sendNotification(ctx context.Context, userID string, target un
 		_, _ = client.CreateWebhookMessage(
 			webhookID,
 			token,
-			discord.NewWebhookMessageCreateBuilder().SetEmbeds(embed).Build(), rest.CreateWebhookMessageParams{Wait: false},
+			webhookMessage(embed), rest.CreateWebhookMessageParams{Wait: false},
 		)
 	}
 }

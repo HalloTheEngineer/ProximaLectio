@@ -202,7 +202,11 @@ func TestRenderGolden(t *testing.T) {
 		if bytes.Equal(normalize(want), normalize(content)) {
 			continue
 		}
-		actualPath := path + ".actual"
+		actualDir := filepath.Join(os.TempDir(), "proximalectio-golden")
+		if err := os.MkdirAll(actualDir, 0o755); err != nil {
+			t.Fatalf("creating %s: %v", actualDir, err)
+		}
+		actualPath := filepath.Join(actualDir, name)
 		if err := os.WriteFile(actualPath, content, 0o644); err != nil {
 			t.Logf("could not write %s: %v", actualPath, err)
 		}

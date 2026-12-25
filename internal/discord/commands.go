@@ -2,7 +2,7 @@ package discord
 
 import (
 	dc "github.com/disgoorg/disgo/discord"
-	"github.com/disgoorg/json"
+	"github.com/disgoorg/omit"
 )
 
 var (
@@ -187,7 +187,7 @@ var (
 			DescriptionLocalizations: map[dc.Locale]string{
 				dc.LocaleGerman: "Administrative Konfiguration für Server.",
 			},
-			DefaultMemberPermissions: json.NewNullablePtr(dc.PermissionManageChannels),
+			DefaultMemberPermissions: omit.NewPtr(dc.PermissionManageChannels),
 			Options: []dc.ApplicationCommandOption{
 				dc.ApplicationCommandOptionSubCommandGroup{
 					Name:        "notifications",

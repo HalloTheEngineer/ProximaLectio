@@ -23,7 +23,7 @@ const (
 	maxRetryDelay      = 5 * time.Minute
 )
 
-func Launch(ctx context.Context, db *database.DB, cfg *config.Config) bot.Client {
+func Launch(ctx context.Context, db *database.DB, cfg *config.Config) *bot.Client {
 	h := events.NewHandler(db, cfg)
 
 	go func() {
@@ -61,7 +61,7 @@ func Launch(ctx context.Context, db *database.DB, cfg *config.Config) bot.Client
 	}
 
 	if !cfg.NoCommandUpdate {
-		if _, err = client.Rest().SetGlobalCommands(client.ApplicationID(), GlobalCommands); err != nil {
+		if _, err = client.Rest.SetGlobalCommands(client.ApplicationID, GlobalCommands); err != nil {
 			slog.Error("Failed to register global commands", "error", err)
 		} else {
 			slog.Info("(✓) Discord Bot Registered Commands")
@@ -73,7 +73,7 @@ func Launch(ctx context.Context, db *database.DB, cfg *config.Config) bot.Client
 		return nil
 	}
 
-	h.Bot = &client
+	h.Bot = client
 
 	h.RegisterNotificationHooks()
 
@@ -82,7 +82,7 @@ func Launch(ctx context.Context, db *database.DB, cfg *config.Config) bot.Client
 	return client
 }
 
-func openGatewayWithRetry(ctx context.Context, client bot.Client) error {
+func openGatewayWithRetry(ctx context.Context, client *bot.Client) error {
 	var lastErr error
 	for attempt := 1; attempt <= maxConnectAttempts; attempt++ {
 		slog.Info("Opening Discord gateway", "attempt", attempt, "max", maxConnectAttempts)

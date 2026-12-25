@@ -52,9 +52,7 @@ func updateInteractionResp(bot *bot.Client, token string, msg discord.MessageUpd
 	if bot == nil {
 		return errors.New("bot is nil")
 	}
-	b := *bot
-
-	_, err := b.Rest().UpdateInteractionResponse(b.ApplicationID(), token, msg)
+	_, err := bot.Rest.UpdateInteractionResponse(bot.ApplicationID, token, msg)
 	return err
 }
 

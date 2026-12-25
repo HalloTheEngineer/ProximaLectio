@@ -13,50 +13,97 @@ func CodeBloc(str string) string {
 	return fmt.Sprintf("```\n%s\n```", str)
 }
 
+func boolPtr(v bool) *bool {
+	return &v
+}
+
 func buildErrorEmbed(str string, err error) discord.Embed {
-	emb := discord.NewEmbedBuilder().SetTimestamp(time.Now()).SetColor(constants.ColorError).SetTitle("Failed").SetDescription(str)
+	now := time.Now()
+	emb := discord.NewEmbed()
+	emb.Timestamp = &now
+	emb.Color = constants.ColorError
+	emb.Title = "Failed"
+	emb.Description = str
 	if err != nil {
-		emb.AddField("Error", fmt.Sprintf("```\n%s\n```", err.Error()), false)
+		emb.Fields = append(emb.Fields, discord.EmbedField{
+			Name:   "Error",
+			Value:  fmt.Sprintf("```\n%s\n```", err.Error()),
+			Inline: boolPtr(false),
+		})
 	}
-	return emb.Build()
+	return emb
 }
 
 func buildSuccessEmbed(body string, fields ...discord.EmbedField) discord.Embed {
-	emb := discord.NewEmbedBuilder().SetTimestamp(time.Now()).SetColor(constants.ColorPrimary).SetTitle("Success").SetDescription(body)
-	emb.AddFields(fields...)
-	return emb.Build()
+	now := time.Now()
+	emb := discord.NewEmbed()
+	emb.Timestamp = &now
+	emb.Color = constants.ColorPrimary
+	emb.Title = "Success"
+	emb.Description = body
+	emb.Fields = append(emb.Fields, fields...)
+	return emb
 }
 
 func buildWarnEmbed(desc string) discord.Embed {
-	return discord.NewEmbedBuilder().SetTimestamp(time.Now()).SetColor(constants.ColorWarning).SetTitle("Warning").SetDescription(desc).Build()
+	now := time.Now()
+	emb := discord.NewEmbed()
+	emb.Timestamp = &now
+	emb.Color = constants.ColorWarning
+	emb.Title = "Warning"
+	emb.Description = desc
+	return emb
 }
 
 // --- Regular Message Handlers (discord.MessageCreate) ---
 
 func GetErrorEmbed(str string, err error) discord.MessageCreate {
-	return discord.NewMessageCreateBuilder().SetEphemeral(true).AddEmbeds(buildErrorEmbed(str, err)).Build()
+	msg := discord.NewMessageCreate()
+	msg.Flags |= discord.MessageFlagEphemeral
+	msg.Embeds = append(msg.Embeds, buildErrorEmbed(str, err))
+	return msg
 }
 func GetSuccessEmbed(body string, fields ...discord.EmbedField) discord.MessageCreate {
-	return discord.NewMessageCreateBuilder().SetEphemeral(true).AddEmbeds(buildSuccessEmbed(body, fields...)).Build()
+	msg := discord.NewMessageCreate()
+	msg.Flags |= discord.MessageFlagEphemeral
+	msg.Embeds = append(msg.Embeds, buildSuccessEmbed(body, fields...))
+	return msg
 }
 func GetWarnEmbed(desc string) discord.MessageCreate {
-	return discord.NewMessageCreateBuilder().SetEphemeral(true).AddEmbeds(buildWarnEmbed(desc)).Build()
+	msg := discord.NewMessageCreate()
+	msg.Flags |= discord.MessageFlagEphemeral
+	msg.Embeds = append(msg.Embeds, buildWarnEmbed(desc))
+	return msg
 }
 func GetSuccessFileEmbed(name, desc string, file io.Reader) discord.MessageCreate {
-	return discord.NewMessageCreateBuilder().AddFile(name, desc, file).SetEphemeral(true).Build()
+	msg := discord.NewMessageCreate()
+	msg.Flags |= discord.MessageFlagEphemeral
+	msg.Files = append(msg.Files, discord.NewFile(name, desc, file))
+	return msg
 }
 
 // --- Deferred Response Handlers (discord.MessageUpdate) ---
 
 func GetErrorUpdateEmbed(str string, err error) discord.MessageUpdate {
-	return discord.NewMessageUpdateBuilder().AddEmbeds(buildErrorEmbed(str, err)).Build()
+	embeds := []discord.Embed{buildErrorEmbed(str, err)}
+	msg := discord.NewMessageUpdate()
+	msg.Embeds = &embeds
+	return msg
 }
 func GetSuccessUpdateEmbed(body string, fields ...discord.EmbedField) discord.MessageUpdate {
-	return discord.NewMessageUpdateBuilder().AddEmbeds(buildSuccessEmbed(body, fields...)).Build()
+	embeds := []discord.Embed{buildSuccessEmbed(body, fields...)}
+	msg := discord.NewMessageUpdate()
+	msg.Embeds = &embeds
+	return msg
 }
 func GetWarnUpdateEmbed(desc string) discord.MessageUpdate {
-	return discord.NewMessageUpdateBuilder().AddEmbeds(buildWarnEmbed(desc)).Build()
+	embeds := []discord.Embed{buildWarnEmbed(desc)}
+	msg := discord.NewMessageUpdate()
+	msg.Embeds = &embeds
+	return msg
 }
 func GetSuccessFileUpdateEmbed(name, desc string, file io.Reader) discord.MessageUpdate {
-	return discord.NewMessageUpdateBuilder().AddFile(name, desc, file).Build()
+	msg := discord.NewMessageUpdate()
+	msg.Files = append(msg.Files, discord.NewFile(name, desc, file))
+	return msg
 }

@@ -88,13 +88,13 @@ func (h *Handler) handleLogin(e *events.ApplicationCommandInteractionCreate) {
 	defer cancel()
 
 	userID := e.User().ID.String()
-	b := *h.Bot
+	b := h.Bot
 	if b == nil {
 		return
 	}
 
 	if h.DB.Untis.UserExists(ctx, userID) {
-		_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetWarnUpdateEmbed("You are already logged in. Please use `/logout` first if you want to switch accounts."))
+		_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetWarnUpdateEmbed("You are already logged in. Please use `/logout` first if you want to switch accounts."))
 		return
 	}
 
@@ -112,14 +112,14 @@ func (h *Handler) handleLogin(e *events.ApplicationCommandInteractionCreate) {
 
 	schools, err := h.DB.Untis.SearchSchools(ctx, query, tenantID)
 	if err != nil || len(schools) == 0 {
-		_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Could not find the specified school. Please use the search suggestions.", err))
+		_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Could not find the specified school. Please use the search suggestions.", err))
 		return
 	}
 	school = &schools[0]
 
 	user, err := h.DB.Untis.LoginUser(ctx, school, username, password, userID, e.User().Username)
 	if err != nil {
-		_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Login failed. Please check your username and password.", err))
+		_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Login failed. Please check your username and password.", err))
 		return
 	}
 
@@ -130,22 +130,21 @@ func (h *Handler) handleLogin(e *events.ApplicationCommandInteractionCreate) {
 	now := time.Now()
 	err = h.DB.Untis.SyncUserTimetable(ctx, userID, utils.FloorToDay(now), utils.EndOfDay(now.AddDate(0, 0, 7)))
 
-	successEmbed := discord.NewEmbedBuilder().
-		SetTitle("🚀 Successfully Logged In").
-		SetColor(constants.ColorSuccess).
-		SetDescription(fmt.Sprintf("Welcome, **%s**! Your account is now linked to [**%s**](https://%s).", user.DisplayName, school.DisplayName, school.Server))
+	successEmbed := discord.Embed{
+		Title: "🚀 Successfully Logged In",
+		Color: constants.ColorSuccess,
+		Fields: []discord.EmbedField{
+			{Name: "School", Value: fmt.Sprintf("`%s`", school.DisplayName), Inline: boolPtr(true)},
+			{Name: "Status", Value: "✅ Initial Sync Complete", Inline: boolPtr(true)},
+		},
+	}
+	successEmbed.Description = fmt.Sprintf("Welcome, **%s**! Your account is now linked to [**%s**](https://%s).", user.DisplayName, school.DisplayName, school.Server)
 
 	if err != nil {
-		successEmbed.SetDescription(successEmbed.Description + "\n\n⚠️ *Login was successful, but I couldn't fetch your schedule yet. It will sync automatically in the background.*")
+		successEmbed.Description += "\n\n⚠️ *Login was successful, but I couldn't fetch your schedule yet. It will sync automatically in the background.*"
 	}
 
-	successEmbed.AddField("School", fmt.Sprintf("`%s`", school.DisplayName), true)
-	successEmbed.AddField("Status", "✅ Initial Sync Complete", true)
-
-	_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), discord.NewMessageUpdateBuilder().
-		SetEmbeds(successEmbed.Build()).
-		Build(),
-	)
+	_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), updateWithEmbeds(successEmbed))
 }
 
 func (h *Handler) handleLogout(e *events.ApplicationCommandInteractionCreate) {
@@ -361,14 +360,7 @@ func (h *Handler) handleRoom(e *events.ApplicationCommandInteractionCreate) {
 		result.Teacher,
 	)
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEmbeds(
-		discord.NewEmbedBuilder().
-			SetTimestamp(time.Now()).
-			SetColor(constants.ColorPrimary).
-			SetTitle("Room Found").
-			SetDescription(msg).
-			Build(),
-	).Build())
+	_ = e.CreateMessage(messageWithEmbeds(timestampedEmbed("Room Found", msg, constants.ColorPrimary)))
 }
 
 func (h *Handler) handleSetup(e *events.ApplicationCommandInteractionCreate) {
@@ -566,13 +558,11 @@ func (h *Handler) handleNotificationSet(e *events.ApplicationCommandInteractionC
 			ctx,
 			user.ID,
 			untis.NotificationTarget{Type: target, Address: address},
-			discord.
-				NewEmbedBuilder().
-				SetTimestamp(time.Now()).
-				SetColor(constants.ColorPrimary).
-				SetTitle("Update <a:alert:1467490337839648818>").
-				SetDescription(fmt.Sprintf("<@%s>\nYou are now receiving notifications here.", user.ID)).
-				Build(),
+			timestampedEmbed(
+				"Update <a:alert:1467490337839648818>",
+				fmt.Sprintf("<@%s>\nYou are now receiving notifications here.", user.ID),
+				constants.ColorPrimary,
+			),
 		)
 	}
 
@@ -616,14 +606,14 @@ func (h *Handler) handleAbsences(e *events.ApplicationCommandInteractionCreate) 
 		return
 	}
 
-	embed := discord.NewEmbedBuilder().
-		SetTitle("Your Absences").
-		SetColor(constants.ColorPrimary).
-		SetDescription("Here are your recorded absences of the current school-year:")
+	embed := discord.NewEmbed()
+	embed.Title = "Your Absences"
+	embed.Color = constants.ColorPrimary
+	embed.Description = "Here are your recorded absences of the current school-year:"
 
 	for i, r := range records {
 		if i >= 10 {
-			embed.SetFooter(fmt.Sprintf("...and %d more", len(records)-10), "")
+			embed.Footer = &discord.EmbedFooter{Text: fmt.Sprintf("...and %d more", len(records)-10)}
 			break
 		}
 
@@ -642,10 +632,14 @@ func (h *Handler) handleAbsences(e *events.ApplicationCommandInteractionCreate) 
 			reason = "No reason provided"
 		}
 
-		embed.AddField(fmt.Sprintf("%s (%s)", dateStr, r.Status+str), reason, false)
+		embed.Fields = append(embed.Fields, discord.EmbedField{
+			Name:   fmt.Sprintf("%s (%s)", dateStr, r.Status+str),
+			Value:  reason,
+			Inline: boolPtr(false),
+		})
 	}
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEphemeral(true).SetEmbeds(embed.Build()).Build())
+	_ = e.CreateMessage(ephemeralMessageWithEmbeds(embed))
 }
 
 func (h *Handler) handleExams(e *events.ApplicationCommandInteractionCreate) {
@@ -675,10 +669,10 @@ func (h *Handler) handleExams(e *events.ApplicationCommandInteractionCreate) {
 		return
 	}
 
-	embed := discord.NewEmbedBuilder().
-		SetTitle("📝 Upcoming Exams").
-		SetColor(constants.ColorInfo).
-		SetDescription("Here are your upcoming tests and exams:")
+	embed := discord.NewEmbed()
+	embed.Title = "📝 Upcoming Exams"
+	embed.Color = constants.ColorInfo
+	embed.Description = "Here are your upcoming tests and exams:"
 
 	for _, ex := range exams {
 		title := fmt.Sprintf("**%s** (%s)", ex.Subject, ex.Date.Format("02.01.2006"))
@@ -686,10 +680,10 @@ func (h *Handler) handleExams(e *events.ApplicationCommandInteractionCreate) {
 		if ex.Name == "" {
 			details = fmt.Sprintf("⏰ %s - %s", ex.StartTime, ex.EndTime)
 		}
-		embed.AddField(title, details, false)
+		embed.Fields = append(embed.Fields, discord.EmbedField{Name: title, Value: details, Inline: boolPtr(false)})
 	}
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEmbeds(embed.Build()).Build())
+	_ = e.CreateMessage(messageWithEmbeds(embed))
 }
 
 func (h *Handler) handleHomework(e *events.ApplicationCommandInteractionCreate) {
@@ -726,14 +720,14 @@ func (h *Handler) handleHomework(e *events.ApplicationCommandInteractionCreate) 
 		return
 	}
 
-	embed := discord.NewEmbedBuilder().
-		SetTitle("📚 Your Homework").
-		SetColor(constants.ColorInfo).
-		SetDescription("Here are your homework assignments:")
+	embed := discord.NewEmbed()
+	embed.Title = "📚 Your Homework"
+	embed.Color = constants.ColorInfo
+	embed.Description = "Here are your homework assignments:"
 
 	for i, hw := range homeworks {
 		if i >= 10 {
-			embed.SetFooter(fmt.Sprintf("...and %d more", len(homeworks)-10), "")
+			embed.Footer = &discord.EmbedFooter{Text: fmt.Sprintf("...and %d more", len(homeworks)-10)}
 			break
 		}
 
@@ -753,10 +747,14 @@ func (h *Handler) handleHomework(e *events.ApplicationCommandInteractionCreate) 
 			text = text[:97] + "..."
 		}
 
-		embed.AddField(fmt.Sprintf("%s (%s) - %s", subject, dueStr, status), text, false)
+		embed.Fields = append(embed.Fields, discord.EmbedField{
+			Name:   fmt.Sprintf("%s (%s) - %s", subject, dueStr, status),
+			Value:  text,
+			Inline: boolPtr(false),
+		})
 	}
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEphemeral(true).SetEmbeds(embed.Build()).Build())
+	_ = e.CreateMessage(ephemeralMessageWithEmbeds(embed))
 }
 
 func (h *Handler) handleStats(e *events.ApplicationCommandInteractionCreate) {
@@ -780,33 +778,39 @@ func (h *Handler) handleStats(e *events.ApplicationCommandInteractionCreate) {
 		cancelRate = (float64(stats.CancelledCount) / float64(stats.TotalLessons)) * 100
 	}
 
-	embed := discord.NewEmbedBuilder().
-		SetTitle("Your Insights").
-		SetDescription(fmt.Sprintf("Statistics for **%s** based on synchronized data.", user.Username)).
-		SetColor(constants.ColorSuccess).
-		SetThumbnail(e.User().EffectiveAvatarURL())
+	embed := discord.NewEmbed()
+	embed.Title = "Your Insights"
+	embed.Description = fmt.Sprintf("Statistics for **%s** based on synchronized data.", user.Username)
+	embed.Color = constants.ColorSuccess
+	embed.Thumbnail = &discord.EmbedResource{URL: e.User().EffectiveAvatarURL()}
 
 	// Timetable Section
-	embed.AddField("Timetable Overview",
-		fmt.Sprintf("• Total Lessons Tracked: `%d`\n• Substitutions: `%d`\n• Cancelled: `%d` (`%.1f%%`)",
+	embed.Fields = append(embed.Fields, discord.EmbedField{
+		Name: "Timetable Overview",
+		Value: fmt.Sprintf("• Total Lessons Tracked: `%d`\n• Substitutions: `%d`\n• Cancelled: `%d` (`%.1f%%`)",
 			stats.TotalLessons, stats.SubstitutionCount, stats.CancelledCount, cancelRate),
-		false)
+		Inline: boolPtr(false),
+	})
 
 	// Logistics Section
-	embed.AddField("Logistics",
-		fmt.Sprintf("• Most Frequented Room: **%s**\n• Upcoming Exams: `%d`",
+	embed.Fields = append(embed.Fields, discord.EmbedField{
+		Name: "Logistics",
+		Value: fmt.Sprintf("• Most Frequented Room: **%s**\n• Upcoming Exams: `%d`",
 			stats.MostVisitedRoom, stats.UpcomingExams),
-		true)
+		Inline: boolPtr(true),
+	})
 
 	// Absence Section
 	statusEmoji := "✅"
 	if stats.UnexcusedAbsences > 0 {
 		statusEmoji = "⚠️"
 	}
-	embed.AddField(fmt.Sprintf("%s Absences", statusEmoji),
-		fmt.Sprintf("• Total: `%d`\n• Unexcused: `%d`",
+	embed.Fields = append(embed.Fields, discord.EmbedField{
+		Name: fmt.Sprintf("%s Absences", statusEmoji),
+		Value: fmt.Sprintf("• Total: `%d`\n• Unexcused: `%d`",
 			stats.TotalAbsences, stats.UnexcusedAbsences),
-		true)
+		Inline: boolPtr(true),
+	})
 
 	footer := "Keep up the good work!"
 	if cancelRate > 15 {
@@ -814,9 +818,9 @@ func (h *Handler) handleStats(e *events.ApplicationCommandInteractionCreate) {
 	} else if stats.UnexcusedAbsences > 5 {
 		footer = "Don't forget to hand in your excuses! <a:"
 	}
-	embed.SetFooter(footer, "")
+	embed.Footer = &discord.EmbedFooter{Text: footer}
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEmbeds(embed.Build()).Build())
+	_ = e.CreateMessage(messageWithEmbeds(embed))
 }
 
 func (h *Handler) handleCommon(e *events.ApplicationCommandInteractionCreate) {
@@ -862,10 +866,10 @@ func (h *Handler) handleCommon(e *events.ApplicationCommandInteractionCreate) {
 		return
 	}
 
-	embed := discord.NewEmbedBuilder().
-		SetTitle("Common Schedule of the Guild").
-		SetColor(constants.ColorInfo).
-		SetTimestamp(targetTime)
+	embed := discord.NewEmbed()
+	embed.Title = "Common Schedule of the Guild"
+	embed.Color = constants.ColorInfo
+	embed.Timestamp = &targetTime
 
 	var freeUsers []string
 	var busyUsers []string
@@ -885,14 +889,22 @@ func (h *Handler) handleCommon(e *events.ApplicationCommandInteractionCreate) {
 	}
 
 	if len(freeUsers) > 0 {
-		embed.AddField(fmt.Sprintf("🟢 %s Free", timeLabel), strings.Join(freeUsers, ", "), false)
+		embed.Fields = append(embed.Fields, discord.EmbedField{
+			Name:   fmt.Sprintf("🟢 %s Free", timeLabel),
+			Value:  strings.Join(freeUsers, ", "),
+			Inline: boolPtr(false),
+		})
 	}
 
 	if len(busyUsers) > 0 {
-		embed.AddField(fmt.Sprintf("🔴 %s in Lessons", timeLabel), strings.Join(busyUsers, "\n"), false)
+		embed.Fields = append(embed.Fields, discord.EmbedField{
+			Name:   fmt.Sprintf("🔴 %s in Lessons", timeLabel),
+			Value:  strings.Join(busyUsers, "\n"),
+			Inline: boolPtr(false),
+		})
 	}
 
-	_ = e.CreateMessage(discord.NewMessageCreateBuilder().SetEmbeds(embed.Build()).Build())
+	_ = e.CreateMessage(messageWithEmbeds(embed))
 }
 
 func (h *Handler) handleTheme(e *events.ApplicationCommandInteractionCreate) {
@@ -953,7 +965,7 @@ func (h *Handler) handleExcuse(e *events.ApplicationCommandInteractionCreate) {
 
 	_ = e.DeferCreateMessage(true)
 
-	b := *h.Bot
+	b := h.Bot
 	if b == nil {
 		return
 	}
@@ -965,14 +977,14 @@ func (h *Handler) handleExcuse(e *events.ApplicationCommandInteractionCreate) {
 	if hasAll {
 		pdfReader, err = h.DB.Untis.GenerateAllOpenExcusesPDF(ctx, e.User().ID.String(), guardian)
 		if err != nil {
-			_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Failed to generate excuses. Make sure you have unexcused absences.", err))
+			_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Failed to generate excuses. Make sure you have unexcused absences.", err))
 			return
 		}
 		fileName = "Entschuldigungen.pdf"
 	} else {
 		pdfReader, err = h.DB.Untis.GenerateExcusePDF(ctx, e.User().ID.String(), absenceID, guardian)
 		if err != nil {
-			_, _ = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Failed to generate the excuse document. Make sure you selected a valid absence.", err))
+			_, _ = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), utils.GetErrorUpdateEmbed("Failed to generate the excuse document. Make sure you selected a valid absence.", err))
 			return
 		}
 		fileName = fmt.Sprintf("Entschuldigung_%d.pdf", absenceID)
@@ -980,12 +992,11 @@ func (h *Handler) handleExcuse(e *events.ApplicationCommandInteractionCreate) {
 
 	attachment := discord.NewFile(fileName, "", pdfReader)
 
-	_, err = b.Rest().UpdateInteractionResponse(e.ApplicationID(), e.Token(),
-		discord.NewMessageUpdateBuilder().
-			SetContent("✅ Your formal excuse letter has been generated. You can download and print it below.").
-			AddFiles(attachment).
-			Build(),
-	)
+	content := "✅ Your formal excuse letter has been generated. You can download and print it below."
+	update := discord.NewMessageUpdate()
+	update.Content = &content
+	update.Files = []*discord.File{attachment}
+	_, err = b.Rest.UpdateInteractionResponse(e.ApplicationID(), e.Token(), update)
 
 	if err != nil {
 		fmt.Printf("Error sending PDF file: %v\n", err)

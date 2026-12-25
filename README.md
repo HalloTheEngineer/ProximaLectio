@@ -1,6 +1,6 @@
 # ProximaLectio
 
-[![Go Version](https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat&logo=go)](https://golang.org)
+[![Go Version](https://img.shields.io/badge/Go-1.26.1+-00ADD8?style=flat&logo=go)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat&logo=docker)](https://www.docker.com)
 
@@ -39,7 +39,7 @@ A Discord bot for WebUntis school schedule integration with timetable rendering,
 
 ### Prerequisites
 
-- Go 1.25+ (for building from source)
+- Go 1.26.1+ (for building from source)
 - PostgreSQL 16+
 - Docker & Docker Compose (for containerized deployment)
 
@@ -163,7 +163,7 @@ In-memory caching reduces database load:
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26.1+
 - PostgreSQL 16+
 
 ### Running Tests
